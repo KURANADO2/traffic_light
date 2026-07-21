@@ -242,6 +242,8 @@ Codex CLI Hook 与灯光的主要映射：
 | `PostToolUse` | `working` | 绿灯慢闪 |
 | `Stop` | `idle` | 黄灯常亮 |
 
+Codex CLI 当前没有提供 `SessionEnd` Hook。桥接脚本会记录每个 Codex 会话的宿主进程；使用 `Ctrl+D` 退出后，守护进程会在一秒内清理该会话。如果没有其他 Codex 会话仍在运行，则发送 `off` 熄灭全部灯。多个会话同时运行时，灯光按 `waiting`、`working`、`idle` 的优先级显示整体状态。
+
 运行桥接脚本、Claude Code 或 Codex CLI 时，应关闭 Arduino IDE 串口监视器，避免两个程序同时占用 ESP32 串口。
 
 诊断日志位于：

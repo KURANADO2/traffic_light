@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
+            "command": "exec python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
             "timeout": 5
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
+            "command": "exec python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
             "timeout": 5
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
+            "command": "exec python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
             "timeout": 5
           }
         ]
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
+            "command": "exec python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
             "timeout": 5
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
+            "command": "exec python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
             "timeout": 5
           }
         ]
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
+            "command": "exec python3 __PROJECT_ROOT__/scripts/agent_traffic_light.py hook codex",
             "timeout": 5
           }
         ]

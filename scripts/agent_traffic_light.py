@@ -12,6 +12,7 @@ import subprocess
 import sys
 import termios
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -20,6 +21,14 @@ LOCK_PATH = Path(f"/tmp/agent-traffic-light-{os.getuid()}.lock")
 LOG_PATH = Path(f"/tmp/agent-traffic-light-{os.getuid()}.log")
 VALID_AGENTS = {"auto", "claude", "codex"}
 VALID_STATES = {"working", "waiting", "idle", "off", "test", "status"}
+
+
+@dataclass(frozen=True)
+class SessionState:
+    """Track the owning Codex process and latest state for one session."""
+
+    owner_pid: int
+    state: str
 
 
 def log(message: str) -> None:
@@ -87,6 +96,62 @@ def write_state(fd: int, state: str) -> bool:
         return False
 
 
+def process_exists(pid: int) -> bool:
+    """Return whether a process still exists without sending it a signal."""
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def aggregate_session_state(sessions: dict[str, SessionState]) -> str:
+    """Return the highest-priority visible state across live sessions."""
+    states = {session.state for session in sessions.values()}
+    for state in ("waiting", "working", "idle"):
+        if state in states:
+            return state
+    return "off"
+
+
+def remove_stale_sessions(sessions: dict[str, SessionState]) -> bool:
+    """Remove sessions whose owning Codex process has exited."""
+    stale_sessions = [
+        session_id
+        for session_id, session in sessions.items()
+        if not process_exists(session.owner_pid)
+    ]
+    for session_id in stale_sessions:
+        del sessions[session_id]
+    return bool(stale_sessions)
+
+
+def decode_state_message(payload: bytes) -> tuple[str, str | None, int | None] | None:
+    """Decode a legacy state command or a session-aware hook update."""
+    text = payload.decode("ascii", errors="ignore").strip()
+    try:
+        message = json.loads(text)
+    except json.JSONDecodeError:
+        return (text.lower(), None, None) if text.lower() in VALID_STATES else None
+
+    if not isinstance(message, dict):
+        return None
+    state = str(message.get("state", "")).lower()
+    session_id = message.get("session_id")
+    owner_pid = message.get("owner_pid")
+    if (
+        state not in VALID_STATES
+        or not isinstance(session_id, str)
+        or not session_id
+        or not isinstance(owner_pid, int)
+        or owner_pid <= 1
+    ):
+        return None
+    return state, session_id, owner_pid
+
+
 def run_daemon() -> None:
     """Own the serial port and accept state updates over a local socket."""
     lock_file = LOCK_PATH.open("w")
@@ -109,7 +174,8 @@ def run_daemon() -> None:
         return
 
     serial_fd: int | None = None
-    desired_state = "idle"
+    desired_state = "off"
+    sessions: dict[str, SessionState] = {}
 
     try:
         while True:
@@ -125,16 +191,29 @@ def run_daemon() -> None:
 
             server.settimeout(1.0)
             try:
-                payload = server.recv(64)
+                payload = server.recv(512)
             except socket.timeout:
-                continue
+                payload = b""
 
-            state = payload.decode("ascii", errors="ignore").strip().lower()
-            if state not in VALID_STATES:
-                continue
+            message = decode_state_message(payload) if payload else None
+            if message is not None:
+                state, session_id, owner_pid = message
+                if session_id is None or owner_pid is None:
+                    desired_state = state
+                else:
+                    sessions[session_id] = SessionState(owner_pid, state)
+                    desired_state = aggregate_session_state(sessions)
 
-            desired_state = state
-            if serial_fd is not None and not write_state(serial_fd, state):
+            removed_stale_sessions = remove_stale_sessions(sessions)
+            if removed_stale_sessions:
+                desired_state = aggregate_session_state(sessions)
+
+            state_changed = message is not None or removed_stale_sessions
+            if (
+                state_changed
+                and serial_fd is not None
+                and not write_state(serial_fd, desired_state)
+            ):
                 os.close(serial_fd)
                 serial_fd = None
     finally:
@@ -156,16 +235,25 @@ def start_daemon() -> None:
     )
 
 
-def send_state(state: str) -> int:
+def send_state(
+    state: str, session_id: str | None = None, owner_pid: int | None = None
+) -> int:
     """Send a state to the daemon, starting it when necessary."""
     if state not in VALID_STATES:
         print(f"Unknown state: {state}", file=sys.stderr)
         return 2
 
+    payload = state.encode("ascii")
+    if session_id is not None and owner_pid is not None:
+        payload = json.dumps(
+            {"state": state, "session_id": session_id, "owner_pid": owner_pid},
+            separators=(",", ":"),
+        ).encode("ascii")
+
     for attempt in range(20):
         client = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         try:
-            client.sendto(state.encode("ascii"), str(SOCKET_PATH))
+            client.sendto(payload, str(SOCKET_PATH))
             return 0
         except OSError:
             if attempt == 0:
@@ -252,7 +340,13 @@ def handle_hook(agent: str) -> int:
         return 0
 
     state = state_for_hook(payload, agent)
-    return send_state(state) if state is not None else 0
+    if state is None:
+        return 0
+
+    session_id = payload.get("session_id")
+    if agent == "codex" and isinstance(session_id, str) and session_id:
+        return send_state(state, session_id, os.getppid())
+    return send_state(state)
 
 
 def main() -> int:
