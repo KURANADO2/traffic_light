@@ -10,7 +10,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = Path.home() / ".claude" / "settings.json"
 EXAMPLE_PATH = PROJECT_ROOT / "claude-hooks.example.json"
-SCRIPT_MARKER = str(PROJECT_ROOT / "scripts" / "claude_traffic_light.py")
+SCRIPT_MARKERS = (
+    str(PROJECT_ROOT / "scripts" / "agent_traffic_light.py"),
+    str(PROJECT_ROOT / "scripts" / "claude_traffic_light.py"),
+)
 PROJECT_ROOT_PLACEHOLDER = "__PROJECT_ROOT__"
 
 
@@ -24,7 +27,8 @@ def is_traffic_light_group(group: object) -> bool:
         return False
 
     return any(
-        isinstance(hook, dict) and SCRIPT_MARKER in str(hook.get("command", ""))
+        isinstance(hook, dict)
+        and any(marker in str(hook.get("command", "")) for marker in SCRIPT_MARKERS)
         for hook in hooks
     )
 

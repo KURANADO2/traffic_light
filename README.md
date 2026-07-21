@@ -1,9 +1,9 @@
-# Claude Code 红绿灯状态提示器
+# AI 编程助手红绿灯状态提示器
 
-使用 ESP32-C3 SuperMini 改造一个淘宝红绿灯玩具，让 Claude Code 的状态通过红、黄、绿三颗灯显示：
+使用 ESP32-C3 SuperMini 改造一个淘宝红绿灯玩具，让 Claude Code 或 Codex CLI 的状态通过红、黄、绿三颗灯显示。同一时间只需要启用其中一种助手的 hook。
 
-| Claude Code 状态 | 灯光效果 |
-|----------------|------|
+| 助手状态 | 灯光效果 |
+|----------|------|
 | 正在工作 | 绿灯慢闪 |
 | 等待用户确认、授权或选择 | 红灯快闪 |
 | 当前空闲 | 黄灯常亮 |
@@ -81,7 +81,7 @@ Arduino IDE 设置：
 
 ### 2. 面包板测试
 
-先烧录程序，在面包板上测试 ESP32 能否通过串口命令监听 Claude Code 状态，并正确控制红、黄、绿三颗灯。
+先烧录程序，在面包板上测试 ESP32 能否通过串口命令监听助手状态，并正确控制红、黄、绿三颗灯。
 
 ![面包板测试](img/2-%E9%9D%A2%E5%8C%85%E6%9D%BF%E6%B5%8B%E8%AF%95.gif)
 
@@ -155,36 +155,38 @@ Arduino IDE 设置：
 
 ### 10. 最终效果
 
-使用数据线连接电脑和红绿灯，Claude Code 状态会自动反映到灯光上。
+使用数据线连接电脑和红绿灯，Claude Code 或 Codex CLI 状态会自动反映到灯光上。
 
 ![最终效果](img/10-%E6%9C%80%E7%BB%88%E6%95%88%E6%9E%9C.gif)
 
 [查看高清 MP4](img/10-%E6%9C%80%E7%BB%88%E6%95%88%E6%9E%9C.mp4)
 
-## 连接 Claude Code
+## 连接电脑端助手
 
 电脑端桥接脚本位于：
 
 ```text
-scripts/claude_traffic_light.py
+scripts/agent_traffic_light.py
 ```
 
-它会自动查找 `/dev/cu.usbmodem*`，常驻持有 ESP32 串口，并接收 Claude Code Hooks 发送的状态。脚本只使用 Python 标准库，不需要安装第三方依赖。
+它会自动查找 `/dev/cu.usbmodem*`，常驻持有 ESP32 串口，并接收 Claude Code 或 Codex CLI hooks 发送的状态。脚本只使用 Python 标准库，不需要安装第三方依赖。
 
 手动测试：
 
 ```bash
-python3 scripts/claude_traffic_light.py working
-python3 scripts/claude_traffic_light.py waiting
-python3 scripts/claude_traffic_light.py idle
+python3 scripts/agent_traffic_light.py working
+python3 scripts/agent_traffic_light.py waiting
+python3 scripts/agent_traffic_light.py idle
 ```
 
 如果电脑连接了多个 `/dev/cu.usbmodem*` 设备，可以显式指定 ESP32 串口：
 
 ```bash
-export CLAUDE_TRAFFIC_LIGHT_PORT=/dev/cu.usbmodem11301
-python3 scripts/claude_traffic_light.py working
+export TRAFFIC_LIGHT_PORT=/dev/cu.usbmodem11301
+python3 scripts/agent_traffic_light.py working
 ```
+
+`CODEX_TRAFFIC_LIGHT_PORT` 和 `CLAUDE_TRAFFIC_LIGHT_PORT` 也可以使用，方便保留旧环境变量。
 
 安装 Claude Code Hooks：
 
@@ -198,7 +200,21 @@ python3 scripts/install_claude_hooks.py
 ~/.claude/settings.json.traffic-light-backup
 ```
 
-Hook 与灯光的主要映射：
+安装 Codex CLI Hooks：
+
+```bash
+python3 scripts/install_codex_hooks.py
+```
+
+安装脚本会读取 `codex-hooks.example.json`，合并到当前仓库的 `.codex/hooks.json`。如果文件已经存在，会生成备份：
+
+```text
+.codex/hooks.json.traffic-light-backup
+```
+
+Codex CLI 重新打开会话后，可能会提示信任新 hooks，确认后才会运行。
+
+Claude Code Hook 与灯光的主要映射：
 
 | Claude Code 事件 | 发送状态 | 灯光 |
 |----------------|---------|------|
@@ -210,12 +226,22 @@ Hook 与灯光的主要映射：
 | `Stop` | `idle` | 黄灯常亮 |
 | `SessionEnd` | `off` | 全部熄灭 |
 
-运行桥接脚本或 Claude Code 时，应关闭 Arduino IDE 串口监视器，避免两个程序同时占用 ESP32 串口。
+Codex CLI Hook 与灯光的主要映射：
+
+| Codex CLI 事件 | 发送状态 | 灯光 |
+|---------------|---------|------|
+| `UserPromptSubmit` | `working` | 绿灯慢闪 |
+| `PermissionRequest` | `waiting` | 红灯快闪 |
+| `PreToolUse` | `working` | 绿灯慢闪 |
+| `PostToolUse` | `working` | 绿灯慢闪 |
+| `Stop` | `idle` | 黄灯常亮 |
+
+运行桥接脚本、Claude Code 或 Codex CLI 时，应关闭 Arduino IDE 串口监视器，避免两个程序同时占用 ESP32 串口。
 
 诊断日志位于：
 
 ```text
-/tmp/claude-traffic-light-<uid>.log
+/tmp/agent-traffic-light-<uid>.log
 ```
 
 ## 注意事项
@@ -223,4 +249,4 @@ Hook 与灯光的主要映射：
 - 焊接前务必断开 USB，并取下原来的纽扣电池。
 - 每颗灯的负极需要串联 `220Ω` 电阻，不要让 GPIO 直接短接 LED。
 - 焊接后建议用万用表蜂鸣档确认没有短路，再连接电脑。
-- 如果灯不响应，先用 Arduino 串口监视器发送 `test`，确认固件和焊接都正常，再检查 Python 脚本和 Claude Hook。
+- 如果灯不响应，先用 Arduino 串口监视器发送 `test`，确认固件和焊接都正常，再检查 Python 脚本和对应助手的 hook。
