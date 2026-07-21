@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Install project-level traffic-light hooks for Codex CLI."""
+"""Install traffic-light hooks for Codex CLI."""
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-HOOKS_PATH = PROJECT_ROOT / ".codex" / "hooks.json"
 EXAMPLE_PATH = PROJECT_ROOT / "codex-hooks.example.json"
 SCRIPT_MARKER = str(PROJECT_ROOT / "scripts" / "agent_traffic_light.py")
 PROJECT_ROOT_PLACEHOLDER = "__PROJECT_ROOT__"
@@ -40,16 +41,50 @@ def replace_project_root(value: object) -> object:
     return value
 
 
-def load_existing_hooks() -> dict[str, object]:
+def codex_home() -> Path:
+    """Return the Codex home directory used for global configuration."""
+    return Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser()
+
+
+def hooks_path(global_install: bool) -> Path:
+    """Return the Codex hooks file path for the selected install scope."""
+    if global_install:
+        return codex_home() / "hooks.json"
+    return PROJECT_ROOT / ".codex" / "hooks.json"
+
+
+def load_existing_hooks(path: Path) -> dict[str, object]:
     """Load the existing Codex hooks file or return an empty settings object."""
-    if not HOOKS_PATH.exists():
+    if not path.exists():
         return {}
-    return json.loads(HOOKS_PATH.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse the requested Codex hook installation scope."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--global",
+        dest="global_install",
+        action="store_true",
+        help="install hooks in $CODEX_HOME/hooks.json for all Codex projects",
+    )
+    scope.add_argument(
+        "--project",
+        dest="global_install",
+        action="store_false",
+        help="install hooks in this repository's .codex/hooks.json",
+    )
+    parser.set_defaults(global_install=False)
+    return parser.parse_args()
 
 
 def main() -> None:
-    """Merge the example hooks into this repository's Codex hooks file."""
-    settings = load_existing_hooks()
+    """Merge the example hooks into the selected Codex hooks file."""
+    args = parse_args()
+    path = hooks_path(args.global_install)
+    settings = load_existing_hooks(path)
     example = replace_project_root(json.loads(EXAMPLE_PATH.read_text(encoding="utf-8")))
 
     installed_hooks = settings.setdefault("hooks", {})
@@ -59,19 +94,20 @@ def main() -> None:
             group for group in existing_groups if not is_traffic_light_group(group)
         ] + new_groups
 
-    HOOKS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if HOOKS_PATH.exists():
-        backup_path = HOOKS_PATH.with_suffix(".json.traffic-light-backup")
-        backup_path.write_text(HOOKS_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        backup_path = path.with_suffix(".json.traffic-light-backup")
+        backup_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     else:
         backup_path = None
 
-    HOOKS_PATH.write_text(
+    path.write_text(
         json.dumps(settings, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
-    print(f"Installed Codex traffic-light hooks in {HOOKS_PATH}")
+    scope_name = "global" if args.global_install else "project"
+    print(f"Installed {scope_name} Codex traffic-light hooks in {path}")
     if backup_path is not None:
         print(f"Backup written to {backup_path}")
     print("Restart Codex CLI or open a new session, then approve the new hooks if prompted.")

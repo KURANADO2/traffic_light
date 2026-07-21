@@ -200,19 +200,25 @@ python3 scripts/install_claude_hooks.py
 ~/.claude/settings.json.traffic-light-backup
 ```
 
-安装 Codex CLI Hooks：
+安装 Codex CLI Hooks。推荐全局安装，这样从任意工程启动 Codex CLI 都会触发交通灯：
 
 ```bash
-python3 scripts/install_codex_hooks.py
+python3 scripts/install_codex_hooks.py --global
 ```
 
-安装脚本会读取 `codex-hooks.example.json`，合并到当前仓库的 `.codex/hooks.json`。如果文件已经存在，会生成备份：
+全局安装脚本会读取 `codex-hooks.example.json`，合并到 `$CODEX_HOME/hooks.json`，默认是：
 
 ```text
-.codex/hooks.json.traffic-light-backup
+~/.codex/hooks.json
 ```
 
-Codex CLI 重新打开会话后，可能会提示信任新 hooks，确认后才会运行。
+如果只想让当前工程生效，可以使用项目级安装：
+
+```bash
+python3 scripts/install_codex_hooks.py --project
+```
+
+项目级安装会写入当前仓库的 `.codex/hooks.json`。如果目标 hooks 文件已经存在，安装脚本会在同目录生成 `.traffic-light-backup` 备份。Codex CLI 重新打开会话后，可能会提示信任新 hooks，确认后才会运行。
 
 Claude Code Hook 与灯光的主要映射：
 
